@@ -1,0 +1,62 @@
+{
+  "database": "SQLite",
+  "file": "data/app.db",
+  "created_if_missing": true,
+  "tables": {
+    "users": {
+      "description": "One row per account. The MVP seeds a single user, but more can be added later.",
+      "columns": {
+        "id": { "type": "INTEGER", "primary_key": true, "autoincrement": true },
+        "username": { "type": "TEXT", "not_null": true, "unique": true },
+        "password_hash": { "type": "TEXT", "not_null": true, "note": "salted scrypt hash, never plain text" },
+        "created_at": { "type": "TEXT", "not_null": true, "default": "current UTC time (ISO 8601)" }
+      }
+    },
+    "boards": {
+      "description": "One Kanban board per user for the MVP. The whole board is stored as one JSON document.",
+      "columns": {
+        "id": { "type": "INTEGER", "primary_key": true, "autoincrement": true },
+        "user_id": { "type": "INTEGER", "not_null": true, "unique": true, "references": "users.id", "on_delete": "CASCADE" },
+        "data": { "type": "TEXT", "not_null": true, "note": "JSON string matching board_json below" },
+        "updated_at": { "type": "TEXT", "not_null": true, "note": "UTC time (ISO 8601), set on every save" }
+      }
+    },
+    "sessions": {
+      "description": "Login sessions for the cookie-based auth. The cookie holds only the random token.",
+      "columns": {
+        "token": { "type": "TEXT", "primary_key": true, "note": "random, unguessable string" },
+        "user_id": { "type": "INTEGER", "not_null": true, "references": "users.id", "on_delete": "CASCADE" },
+        "created_at": { "type": "TEXT", "not_null": true, "default": "current UTC time (ISO 8601)" }
+      }
+    }
+  },
+  "board_json": {
+    "description": "Shape of boards.data. Identical to the frontend BoardData type, so no conversion is needed.",
+    "example": {
+      "columns": [
+        { "id": "col-backlog", "title": "Backlog", "cardIds": ["card-1", "card-2"] },
+        { "id": "col-discovery", "title": "Discovery", "cardIds": [] },
+        { "id": "col-progress", "title": "In Progress", "cardIds": [] },
+        { "id": "col-review", "title": "Review", "cardIds": [] },
+        { "id": "col-done", "title": "Done", "cardIds": [] }
+      ],
+      "cards": {
+        "card-1": { "id": "card-1", "title": "Align roadmap themes", "details": "Draft quarterly themes." },
+        "card-2": { "id": "card-2", "title": "Gather customer signals", "details": "Review support tags." }
+      }
+    },
+    "rules": [
+      "columns is an ordered list of exactly 5 fixed columns; only their titles can change",
+      "cardIds order is the card order inside that column",
+      "every id in any cardIds exists as a key in cards, and every card appears in exactly one column"
+    ]
+  },
+  "startup_behavior": [
+    "Create data/ and app.db if they do not exist",
+    "Create the three tables if they do not exist",
+    "If no users exist, insert user 'user' with a hashed 'password' and the default 5-column board with the 8 sample cards"
+  ],
+  "not_stored": [
+    "AI chat history (kept in memory for the session, as decided for the MVP)"
+  ]
+}

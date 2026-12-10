@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --accent-yellow: #ecad0a;
+  --primary-blue: #209dd7;
+  --secondary-purple: #753991;
+  --purple-deep: #5a2673;
+  --purple-bright: #9353b3;
+  --purple-soft: #f4ecfa;
+  --purple-surface: #f7f4fb;
+  --purple-border: rgba(117, 57, 145, 0.14);
+  --purple-border-strong: rgba(117, 57, 145, 0.28);
+  --purple-ring: rgba(117, 57, 145, 0.18);
+  --navy-dark: #032147;
+  --gray-text: #888888;
+  --surface: #f7f4fb;
+  --surface-strong: #ffffff;
+  --stroke: rgba(117, 57, 145, 0.14);
+  --shadow: 0 18px 42px rgba(90, 38, 115, 0.1);
+}
+
+@theme inline {
+  --color-background: var(--surface);
+  --color-foreground: var(--navy-dark);
+  --font-sans: var(--font-body);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: linear-gradient(180deg, #faf7fd 0%, #f3ecfa 100%);
+  color: var(--navy-dark);
+  font-family: var(--font-body), "Segoe UI", sans-serif;
+  margin: 0;
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: var(--font-display), "Segoe UI", sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(117, 57, 145, 0.25) transparent;
+}

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SprintDeck - Scaffolding</title>
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: #f7f8fb;
+        color: #032147;
+        margin: 0;
+        padding: 3rem;
+      }
+      .card {
+        max-width: 520px;
+        background: #ffffff;
+        border-radius: 16px;
+        padding: 2rem;
+        border: 1px solid rgba(3, 33, 71, 0.08);
+      }
+      h1 {
+        margin-top: 0;
+      }
+      p {
+        color: #888888;
+      }
+      .status {
+        color: #209dd7;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Hello World</h1>
+      <p>FastAPI static scaffolding is running.</p>
+      <p>API health: <span id="health" class="status">checking...</span></p>
+    </main>
+    <script>
+      fetch("/api/health")
+        .then((res) => res.json())
+        .then((data) => {
+          document.getElementById("health").textContent = data.status;
+        })
+        .catch(() => {
+          document.getElementById("health").textContent = "error";
+        });
+    </script>
+  </body>
+</html>
