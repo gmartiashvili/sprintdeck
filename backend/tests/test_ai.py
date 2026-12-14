@@ -54,16 +54,27 @@ def test_chat_raises_on_http_error(monkeypatch):
         ai.ask("2+2")
 
 
-def test_chat_raises_on_connection_error(monkeypatch):
+def test_chat_raises_on_connection_error_after_retry_but_does_not_retry_timeout(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    calls = {"connect": 0, "timeout": 0}
 
-    def fake_post(url, **_kwargs):
+    def fake_connect_error(url, **_kwargs):
+        calls["connect"] += 1
         raise httpx.ConnectError("offline", request=httpx.Request("POST", url))
 
-    monkeypatch.setattr(ai.httpx, "post", fake_post)
-
+    monkeypatch.setattr(ai.httpx, "post", fake_connect_error)
     with pytest.raises(ai.AIError, match="connection error"):
         ai.ask("2+2")
+    assert calls["connect"] == 2
+
+    def fake_timeout(url, **_kwargs):
+        calls["timeout"] += 1
+        raise httpx.ReadTimeout("timed out", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(ai.httpx, "post", fake_timeout)
+    with pytest.raises(ai.AIError, match="connection error"):
+        ai.ask("2+2")
+    assert calls["timeout"] == 1
 
 
 def test_chat_raises_on_malformed_or_empty_response(monkeypatch):

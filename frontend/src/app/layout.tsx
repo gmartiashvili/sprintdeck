@@ -1,20 +1,25 @@
 import type { Metadata } from "next";
-import { Manrope, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const displayFont = Space_Grotesk({
+const displayFont = localFont({
+  src: "./fonts/SpaceGrotesk-Latin.woff2",
   variable: "--font-display",
-  subsets: ["latin"],
+  weight: "300 700",
+  display: "swap",
 });
 
-const bodyFont = Manrope({
+const bodyFont = localFont({
+  src: "./fonts/Manrope-Latin.woff2",
   variable: "--font-body",
-  subsets: ["latin"],
+  weight: "200 800",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "SprintDeck",
-  description: "A focused, single-board project workspace.",
+  description:
+    "Multi-board project management workspace with team collaboration and AI assistance.",
 };
 
 export default function RootLayout({

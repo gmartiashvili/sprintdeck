@@ -325,3 +325,147 @@ def test_ai_chat_returns_409_if_board_changed_during_ai_call(
     current = logged_in.get("/api/board").json()
     assert current["columns"][0]["title"] == "Manual Rename"
     assert len(current["cards"]) == len(initial["cards"])
+
+
+def test_ai_chat_supports_board_scoping_rich_fields_wip_limits_and_viewer_rbac(
+    tmp_path, db_path, monkeypatch
+):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+
+    app = create_app(static_dir=tmp_path, db_path=db_path)
+    with TestClient(app) as owner, TestClient(app) as viewer:
+        owner.post("/api/auth/login", json={"username": "user", "password": "password"})
+        viewer.post(
+            "/api/auth/register",
+            json={"username": "reader", "password": "password123"},
+        )
+
+        second_board = owner.post(
+            "/api/boards", json={"name": "Engineering Sprint", "template": "blank"}
+        ).json()
+        board_id = second_board["id"]
+        owner.post(
+            f"/api/boards/{board_id}/members",
+            json={"username": "reader", "role": "viewer"},
+        )
+
+        # Missing API key returns friendly not-configured message
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+        no_key = owner.post(
+            f"/api/boards/{board_id}/ai/chat", json={"message": "Hello"}
+        )
+        assert no_key.status_code == 502
+        assert no_key.json()["detail"] == "AI assistant is not configured."
+
+        # Rich AI actions targeting board_id leave primary board untouched
+        rich_actions = [
+            {
+                **_action(
+                    "create_card",
+                    column_id="col-progress",
+                    title="Ship RBAC API",
+                    details="Implement roles and sharing.",
+                ),
+                "priority": "urgent",
+                "due_date": "2027-03-01",
+                "assignee": "user",
+                "labels": ["backend", "security"],
+                "subtasks": ["Write schema", "Add tests"],
+                "wip_limit": None,
+            },
+            {
+                **_action("set_wip_limit", column_id="col-progress"),
+                "priority": None,
+                "due_date": None,
+                "assignee": None,
+                "labels": None,
+                "subtasks": None,
+                "wip_limit": 2,
+            },
+        ]
+        _mock_openrouter(
+            monkeypatch,
+            json.dumps({"reply": "Created urgent card and set WIP.", "actions": rich_actions}),
+        )
+        res = owner.post(
+            f"/api/boards/{board_id}/ai/chat",
+            json={"message": "Create urgent RBAC card and set WIP limit to 2"},
+        )
+        assert res.status_code == 200
+        updated = res.json()["board"]
+        assert updated["columns"][2]["wipLimit"] == 2
+        created_card = updated["cards"]["card-1"]
+        assert created_card["priority"] == "urgent"
+        assert created_card["due_date"] == "2027-03-01"
+        assert created_card["assignee"] == "user"
+        assert created_card["labels"] == ["backend", "security"]
+        assert len(created_card["subtasks"]) == 2
+
+        # Edit card rich fields and clear WIP limit via /api/ai/chat with board_id
+        edit_actions = [
+            {
+                **_action("edit_card", card_id="card-1"),
+                "priority": "low",
+                "due_date": "",
+                "assignee": "",
+                "labels": ["done"],
+                "subtasks": ["Verified"],
+                "wip_limit": None,
+            },
+            {
+                **_action("set_wip_limit", column_id="col-progress"),
+                "priority": None,
+                "due_date": None,
+                "assignee": None,
+                "labels": None,
+                "subtasks": None,
+                "wip_limit": 0,
+            },
+        ]
+        _mock_openrouter(
+            monkeypatch,
+            json.dumps({"reply": "Updated metadata.", "actions": edit_actions}),
+        )
+        res_edit = owner.post(
+            "/api/ai/chat",
+            json={"message": "Clear due date and WIP", "board_id": board_id},
+        )
+        assert res_edit.status_code == 200
+        edited = res_edit.json()["board"]
+        assert edited["columns"][2]["wipLimit"] is None
+        assert edited["cards"]["card-1"]["priority"] == "low"
+        assert edited["cards"]["card-1"]["due_date"] is None
+        assert edited["cards"]["card-1"]["assignee"] is None
+        assert edited["cards"]["card-1"]["labels"] == ["done"]
+        assert len(edited["cards"]["card-1"]["subtasks"]) == 1
+
+        # Primary board still has 8 cards
+        assert len(owner.get("/api/board").json()["cards"]) == 8
+
+        # Viewer can ask read-only AI questions on shared board, but AI mutations return 403
+        _mock_openrouter(
+            monkeypatch,
+            json.dumps({"reply": "There is 1 card.", "actions": []}),
+        )
+        assert (
+            viewer.post(
+                f"/api/boards/{board_id}/ai/chat", json={"message": "Summary?"}
+            ).status_code
+            == 200
+        )
+
+        _mock_openrouter(
+            monkeypatch,
+            json.dumps(
+                {
+                    "reply": "Deleted.",
+                    "actions": [_action("clear_board", column_id="board")],
+                }
+            ),
+        )
+        forbidden = viewer.post(
+            f"/api/boards/{board_id}/ai/chat", json={"message": "Wipe board"}
+        )
+        assert forbidden.status_code == 403
+        assert len(owner.get(f"/api/boards/{board_id}").json()["data"]["cards"]) == 1

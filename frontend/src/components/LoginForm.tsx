@@ -6,7 +6,11 @@ type AuthMode = "login" | "register";
 
 type LoginFormProps = {
   onLogin: (username: string, password: string) => Promise<boolean>;
-  onRegister?: (username: string, password: string) => Promise<void>;
+  onRegister?: (
+    username: string,
+    password: string,
+    options?: { display_name?: string; email?: string }
+  ) => Promise<void>;
   initialError?: string;
 };
 
@@ -17,6 +21,8 @@ export const LoginForm = ({
 }: LoginFormProps) => {
   const [mode, setMode] = useState<AuthMode>("login");
   const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState(initialError);
@@ -62,7 +68,10 @@ export const LoginForm = ({
     setIsSubmitting(true);
     try {
       if (isRegister && onRegister) {
-        await onRegister(trimmedUsername, password);
+        await onRegister(trimmedUsername, password, {
+          display_name: displayName.trim(),
+          email: email.trim(),
+        });
       } else {
         const ok = await onLogin(trimmedUsername, password);
         if (!ok) {
@@ -98,7 +107,7 @@ export const LoginForm = ({
           <p className="mt-2 text-sm font-medium text-[var(--gray-text)]">
             {isRegister
               ? "Create a new workspace account."
-              : "Sign in to access your SprintDeck board."}
+              : "Sign in to access your SprintDeck workspace."}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -122,6 +131,47 @@ export const LoginForm = ({
                 required
               />
             </div>
+
+            {isRegister && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="display-name"
+                    className="block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--gray-text)]"
+                  >
+                    Display name
+                  </label>
+                  <input
+                    id="display-name"
+                    name="displayName"
+                    type="text"
+                    value={displayName}
+                    onChange={(event) => setDisplayName(event.target.value)}
+                    placeholder="Optional"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-xl border border-[var(--purple-border)] bg-[var(--purple-surface)]/50 px-3.5 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white focus:ring-2 focus:ring-[#209dd7]/20 disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="register-email"
+                    className="block text-xs font-semibold uppercase tracking-[0.18em] text-[var(--gray-text)]"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="register-email"
+                    name="email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="Optional"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-xl border border-[var(--purple-border)] bg-[var(--purple-surface)]/50 px-3.5 py-2.5 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] focus:bg-white focus:ring-2 focus:ring-[#209dd7]/20 disabled:opacity-60"
+                  />
+                </div>
+              </div>
+            )}
 
             <div>
               <label

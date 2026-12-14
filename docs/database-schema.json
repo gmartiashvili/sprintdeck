@@ -2,61 +2,70 @@
   "database": "SQLite",
   "file": "data/app.db",
   "created_if_missing": true,
+  "auto_migrated_on_startup": true,
   "tables": {
     "users": {
-      "description": "One row per account. The MVP seeds a single user, but more can be added later.",
+      "description": "Workspace user accounts with role-based access and activation status.",
       "columns": {
         "id": { "type": "INTEGER", "primary_key": true, "autoincrement": true },
-        "username": { "type": "TEXT", "not_null": true, "unique": true },
-        "password_hash": { "type": "TEXT", "not_null": true, "note": "salted scrypt hash, never plain text" },
-        "created_at": { "type": "TEXT", "not_null": true, "default": "current UTC time (ISO 8601)" }
+        "username": { "type": "TEXT", "not_null": true, "unique": true, "collate": "NOCASE" },
+        "password_hash": { "type": "TEXT", "not_null": true, "note": "salted scrypt hash" },
+        "display_name": { "type": "TEXT", "not_null": true, "default": "''" },
+        "email": { "type": "TEXT", "not_null": true, "default": "''" },
+        "role": { "type": "TEXT", "not_null": true, "default": "'member'", "enum": ["admin", "member"] },
+        "is_active": { "type": "INTEGER", "not_null": true, "default": 1, "enum": [0, 1] },
+        "created_at": { "type": "TEXT", "not_null": true }
       }
     },
     "boards": {
-      "description": "One Kanban board per user for the MVP. The whole board is stored as one JSON document.",
+      "description": "Multiple Kanban boards owned by users, stored as validated JSON documents.",
       "columns": {
         "id": { "type": "INTEGER", "primary_key": true, "autoincrement": true },
-        "user_id": { "type": "INTEGER", "not_null": true, "unique": true, "references": "users.id", "on_delete": "CASCADE" },
-        "data": { "type": "TEXT", "not_null": true, "note": "JSON string matching board_json below" },
-        "updated_at": { "type": "TEXT", "not_null": true, "note": "UTC time (ISO 8601), set on every save" }
+        "owner_id": { "type": "INTEGER", "not_null": true, "references": "users.id", "on_delete": "CASCADE" },
+        "name": { "type": "TEXT", "not_null": true },
+        "description": { "type": "TEXT", "not_null": true, "default": "''" },
+        "archived": { "type": "INTEGER", "not_null": true, "default": 0, "enum": [0, 1] },
+        "data": { "type": "TEXT", "not_null": true, "note": "JSON string matching board_json" },
+        "created_at": { "type": "TEXT", "not_null": true },
+        "updated_at": { "type": "TEXT", "not_null": true }
+      }
+    },
+    "board_members": {
+      "description": "Collaborators invited to a board with editor or read-only viewer permissions.",
+      "primary_key": ["board_id", "user_id"],
+      "columns": {
+        "board_id": { "type": "INTEGER", "not_null": true, "references": "boards.id", "on_delete": "CASCADE" },
+        "user_id": { "type": "INTEGER", "not_null": true, "references": "users.id", "on_delete": "CASCADE" },
+        "role": { "type": "TEXT", "not_null": true, "default": "'editor'", "enum": ["editor", "viewer"] },
+        "created_at": { "type": "TEXT", "not_null": true }
+      }
+    },
+    "board_activity": {
+      "description": "Bounded per-board audit trail (latest 100 events per board).",
+      "columns": {
+        "id": { "type": "INTEGER", "primary_key": true, "autoincrement": true },
+        "board_id": { "type": "INTEGER", "not_null": true, "references": "boards.id", "on_delete": "CASCADE" },
+        "user_id": { "type": "INTEGER", "references": "users.id", "on_delete": "SET NULL" },
+        "username": { "type": "TEXT", "not_null": true },
+        "action": { "type": "TEXT", "not_null": true },
+        "details": { "type": "TEXT", "not_null": true, "default": "''" },
+        "created_at": { "type": "TEXT", "not_null": true }
       }
     },
     "sessions": {
-      "description": "Login sessions for the cookie-based auth. The cookie holds only the random token.",
+      "description": "Cookie-based login sessions storing only SHA-256 token digests.",
       "columns": {
-        "token": { "type": "TEXT", "primary_key": true, "note": "random, unguessable string" },
+        "token_hash": { "type": "TEXT", "primary_key": true, "note": "SHA-256 hex digest of cookie token" },
         "user_id": { "type": "INTEGER", "not_null": true, "references": "users.id", "on_delete": "CASCADE" },
-        "created_at": { "type": "TEXT", "not_null": true, "default": "current UTC time (ISO 8601)" }
+        "created_at": { "type": "TEXT", "not_null": true }
       }
     }
   },
   "board_json": {
-    "description": "Shape of boards.data. Identical to the frontend BoardData type, so no conversion is needed.",
-    "example": {
-      "columns": [
-        { "id": "col-backlog", "title": "Backlog", "cardIds": ["card-1", "card-2"] },
-        { "id": "col-discovery", "title": "Discovery", "cardIds": [] },
-        { "id": "col-progress", "title": "In Progress", "cardIds": [] },
-        { "id": "col-review", "title": "Review", "cardIds": [] },
-        { "id": "col-done", "title": "Done", "cardIds": [] }
-      ],
-      "cards": {
-        "card-1": { "id": "card-1", "title": "Align roadmap themes", "details": "Draft quarterly themes." },
-        "card-2": { "id": "card-2", "title": "Gather customer signals", "details": "Review support tags." }
-      }
-    },
     "rules": [
-      "columns is an ordered list of exactly 5 fixed columns; only their titles can change",
-      "cardIds order is the card order inside that column",
-      "every id in any cardIds exists as a key in cards, and every card appears in exactly one column"
+      "columns is an ordered list of 5 fixed column IDs: col-backlog, col-discovery, col-progress, col-review, col-done",
+      "each column has title, cardIds, and optional wipLimit (1..100 or null)",
+      "every card in cards appears in exactly one column's cardIds and supports title, details, priority, due_date, assignee, labels, subtasks, and comments"
     ]
-  },
-  "startup_behavior": [
-    "Create data/ and app.db if they do not exist",
-    "Create the three tables if they do not exist",
-    "If no users exist, insert user 'user' with a hashed 'password' and the default 5-column board with the 8 sample cards"
-  ],
-  "not_stored": [
-    "AI chat history (kept in memory for the session, as decided for the MVP)"
-  ]
+  }
 }

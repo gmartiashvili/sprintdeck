@@ -9,9 +9,14 @@ import {
   type SetStateAction,
 } from "react";
 import clsx from "clsx";
-import { sendAIChat, type ChatMessage } from "@/lib/api";
+import { ApiError, sendAIChat, type ChatMessage } from "@/lib/api";
 import type { BoardData } from "@/lib/kanban";
-import { EraserIcon, MinusIcon, SendIcon, SparklesIcon } from "@/components/icons";
+import {
+  EraserIcon,
+  MinusIcon,
+  SendIcon,
+  SparklesIcon,
+} from "@/components/icons";
 
 // Must not exceed the backend limit on AIChatRequest.history.
 const MAX_HISTORY = 20;
@@ -22,21 +27,27 @@ export type DisplayMessage = ChatMessage & {
 };
 
 type AISidebarProps = {
+  boardId?: number;
   onBoardUpdate: (board: BoardData) => void;
   onClose: () => void;
   messages?: DisplayMessage[];
   onMessagesChange?: Dispatch<SetStateAction<DisplayMessage[]>>;
   onBeforeSend?: () => Promise<void>;
+  onUnauthorized?: () => void;
 };
 
 export const AISidebar = ({
+  boardId,
   onBoardUpdate,
   onClose,
   messages: controlledMessages,
   onMessagesChange,
   onBeforeSend,
+  onUnauthorized,
 }: AISidebarProps) => {
-  const [internalMessages, setInternalMessages] = useState<DisplayMessage[]>([]);
+  const [internalMessages, setInternalMessages] = useState<DisplayMessage[]>(
+    []
+  );
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
@@ -79,7 +90,10 @@ export const AISidebar = ({
       if (onBeforeSend) {
         await onBeforeSend();
       }
-      const result = await sendAIChat(trimmed, history);
+      const result =
+        boardId !== undefined
+          ? await sendAIChat(trimmed, history, boardId)
+          : await sendAIChat(trimmed, history);
       setMessages((prev) => [
         ...prev,
         {
@@ -93,6 +107,10 @@ export const AISidebar = ({
         onBoardUpdate(result.board);
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && onUnauthorized) {
+        onUnauthorized();
+        return;
+      }
       setMessages((prev) => prev.filter((msg) => msg.id !== userMessage.id));
       setInput(trimmed);
       setError(
@@ -106,7 +124,7 @@ export const AISidebar = ({
   return (
     <aside
       aria-label="AI Assistant"
-      className="flex h-[440px] w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--purple-border)] bg-white/95 shadow-[var(--shadow)] backdrop-blur-xl xl:sticky xl:top-4 xl:h-[520px] xl:max-h-[calc(100vh-7rem)] xl:w-[300px] 2xl:w-[340px]"
+      className="flex h-[440px] w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--purple-border)] bg-white/95 shadow-[var(--shadow)] backdrop-blur-xl xl:sticky xl:top-4 xl:h-[540px] xl:max-h-[calc(100vh-7rem)] xl:w-[300px] 2xl:w-[340px]"
     >
       <div className="h-1.5 w-full bg-gradient-to-r from-[var(--accent-yellow)] via-[var(--primary-blue)] to-[var(--secondary-purple)]" />
 
@@ -145,10 +163,14 @@ export const AISidebar = ({
         </div>
       </div>
 
-      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+      <div
+        ref={listRef}
+        className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5"
+      >
         {messages.length === 0 && (
           <p className="rounded-2xl border border-dashed border-[var(--purple-border-strong)] bg-[var(--purple-surface)]/70 px-4 py-4 text-[13px] leading-5 text-[var(--gray-text)]">
-            Ask about your board or tell the assistant to create, edit, or move cards.
+            Ask about your board or tell the assistant to create, prioritize,
+            assign, schedule, or move cards.
           </p>
         )}
 
@@ -162,7 +184,7 @@ export const AISidebar = ({
           >
             <div
               className={clsx(
-                "max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-5 whitespace-pre-wrap",
+                "max-w-[90%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13px] leading-5",
                 msg.role === "user"
                   ? "bg-gradient-to-br from-[var(--purple-deep)] to-[var(--secondary-purple)] text-white shadow-[0_6px_16px_rgba(117,57,145,0.2)]"
                   : "border border-[#209dd7]/20 bg-[#209dd7]/5 text-[var(--navy-dark)]"
